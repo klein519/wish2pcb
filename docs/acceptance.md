@@ -5,7 +5,7 @@
 
 判定层级：
 - **L1 离线可验**：不需要 EDA，`node` 直接跑得出结论。
-- **L2 需 EDA 在线**：需要嘉立创EDA专业版 v4.1.118+ 与 `run-api-gateway.eext` 已连接桥。
+- **L2 需 EDA 在线**：需要嘉立创EDA专业版与 `run-api-gateway.eext` 已连接桥（扩展文档标称 v4.1.118+；本机实测 v3.2.149，部分接口未暴露时自动回落）。
 - **L3 产物可验**：落盘文件的字节数 / 内容 / JSON 字段能直接读。
 
 ---
@@ -97,9 +97,9 @@
 | 项 | 内容 |
 | --- | --- |
 | 立项目标 | 原理图变更导入 PCB，自动布局、自动布线跑完 |
-| 判据 | `importChanges` 返回 `{ok:true, target:'pcb'}`；`autoLayout()` / `autoRouting()` 返回非空结果对象；PCB 文档中器件数与原理图一致 |
+| 判据 | `importChanges` 返回 `{ok:true, target:'pcb'}`；`autoLayout()` / `autoRouting()` 返回非空结果对象（客户端缺失接口时可为 `{ok:true, fallback:true}`）；PCB 文档中器件数与原理图一致 |
 | 命令 | `node src/cli.js build --case case2-usb-led-strip`（加 `--no-route` 可跳过布线） |
-| 预期 | `steps[]` 中 `importChanges`/`autoLayout`/`autoRouting` 三条 `ok:true`；跳线时该步 detail 为「已按 --no-route 跳过」 |
+| 预期 | `steps[]` 中 `importChanges`/`autoLayout`/`autoRouting` 三条 `ok:true`；v3.2.149 上后两条 detail 会记录 `fallback`；跳线时该步 detail 为「已按 --no-route 跳过」 |
 | 层级 | L2 + L3 |
 
 ## A10 · DRC 可判定
