@@ -17,7 +17,7 @@
 - **A10 DRC 可判定（真机）**：网表导入面板点一次「应用修改」后 `pcb_Drc.check()` 返回 `true`，DRC 面板「全部 (0)」，重开 PCB 复核仍为 `true`
 - **A11 制造文件导出（真机）**：Gerber 15102 B、BOM 7324 B、贴片坐标 5456 B（12 个位号）、板图预览 PDF 122178 B；`verify` 5/5 通过
 - **A12 全流程可核验**：`report.json` 逐步记录 ok / detail / API 名，另有 2026-12-21 复跑记录
-- **A13 零依赖可运行**：`package.json` 无 dependencies，`node tests/smoke.mjs` 8/8 通过
+- **A13 零依赖可运行**：`package.json` 无 dependencies，`node --test tests/smoke.mjs tests/netlist.mjs` 13/13 通过
 - **A14 文档完整**：README、验收表、开发日志、两份真机记录齐备
 
 **部分通过 1 项**

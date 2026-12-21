@@ -65,8 +65,8 @@ node src/cli.js build --case case1-555-breath
 | A5 | 三案例解析对齐预期 | 三个 `request.txt` 逐字段命中 `expected.json` | 已通过 | `npm test`「三个案例的 request.txt 都解析出预期的关键字段」 |
 | A6 | EDA 桥自动发现 | 扫描 `49620–49629`，按 `service=easyeda-bridge` 识别，无需手填端口 | 已通过 | `src/bridge.js` `findBridge()`；真机命中 49620 |
 | A7 | 桥调用健壮性 | 非 2xx 读取响应体后抛出；超时给出可操作提示；端口漂移自动重扫 | 已通过 | `src/bridge.js` `fetchJson()` / `execute()` / `resetBridgeCache()` |
-| A8 | 原理图自动化 | 建板 → 开页 → 放件 → 写位号 → 取引脚 → 连线赋网络名，全部经桥在 EDA 内执行 | 已通过（真机） | 12-13：10 器件 / 33 段导线 / 8 网络；12-21：12 器件 / 38 个导线对象 / 12 网络，见 `docs/live-run-2026-12-21.md` |
-| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-22：`build` 现已一条命令走通三个案例（12/7/5 个封装，20/11/4 个焊盘赋网，板框 4 段，Gerber/BOM/坐标全出，DRC 通过）。官方 `importChanges` 在离线工程仍返回 true 但落 0 件，走 PCB 直建回落；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露（探测后 fallback），PCB 上目前没有布铜线。详见 `docs/build-pipeline-notes.md` |
+| A8 | 原理图自动化 | 建板 → 开页 → 放件 → 写位号 → 取引脚 → 连线赋网络名，全部经桥在 EDA 内执行 | 已通过（真机） | 12-13：10 器件 / 33 段导线 / 8 网络；12-21：12 器件 / 38 个导线对象 / 12 网络，见 `docs/live-run-2026-12-21.md`；12-22：`build` 在新板上按板卡名开页、12 件落位、7/7 个网络连上（详见 `docs/build-pipeline-notes.md`） |
+| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-22：`build` 现在能把三个案例跑到导出（12/7/5 个封装，20/11/4 个焊盘赋网，板框 4 段，Gerber/BOM/坐标全出）。官方 `importChanges` 在离线工程仍返回 true 但落 0 件，走 PCB 直建回落；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露（探测后 fallback），PCB 上没有布铜线；新板 DRC 返回 false（1 项 Netlist Error / Import Changes，需界面点一次「应用修改」登记）。详见 `docs/build-pipeline-notes.md` |
 | A10 | DRC 可判定 | `pcb_Drc.check()` 返回结构可解析，未通过时列出规则名与成因 | 已通过（真机） | 12-13 首跑返回 1 项 `Netlist Error / Import Changes`；12-21 在网表导入面板点一次「应用修改」后 `pcb_Drc.check()` 返回 `true`，面板「全部 (0)」，重开 PCB2 复验仍为 `true` |
 | A11 | 制造文件可导出 | Gerber / BOM / 预览三类落地且字节数达标 | 已通过（真机） | 12-21：`gerber.zip` 15102 B、`bom.xlsx` 7324 B、`pick-and-place.csv` 5456 B（12 个位号，UTF-16 编码）、`pcb.pdf` 122178 B，见 `out/case1-555-breath-live/` |
 | A12 | 全流程可核验 | 每次运行产出报告，逐步记录 ok/detail/API 名 | 已通过（真机） | `out/case1-555-breath/report.json` 14 步记录；`docs/live-run-2026-12-21.md` |

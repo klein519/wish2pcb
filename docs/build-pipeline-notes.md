@@ -41,13 +41,21 @@ case2 只连上 3/8 就是这个原因。
 
 修法：建板前后取 `getAllBoardsInfo()` 的 uuid 差集反推新板名；建板后等 1.8 秒再找原理图。
 
-## 现在的实际结果
+## 现在的实际结果（2026-12-22 05:5x 重跑）
+
+`build` 一条命令能把三个案例都跑到导出（封装、焊盘赋网、板框、Gerber/BOM/坐标都在）。
+**但 DRC 在新板上返回 false**：报 1 条 `Netlist Error / Import Changes` —— 原理图网表和
+PCB 网表没登记上。这是因为板卡选择修好以后，原理图第一次真正落在新板自己的页上，
+两边网表对不上；以前“通过”的几次，原理图其实画在了 Board1 上。
 
 | 案例 | 封装 | 焊盘赋网 | 网络 | 板框 | 连上的网络 | DRC | 导出 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| case1-555-breath | 12 | 20 | 7 | 4 段 / 1968×1968 mil | 7/7 | 通过（12 器件） | Gerber 14623 B、BOM 7324 B、坐标 5438 B |
-| case2-usb-led-strip | 7 | 11 | 4 | 4 段 / 2362×1181 mil | 4/4 | 通过 | Gerber 10916 B、BOM 7031 B、坐标 3346 B |
-| case3-ldo-power | 5 | 4 | 2 | 4 段 / 1968×1968 mil | 2/2 | 通过 | Gerber 9971 B、BOM 6969 B、坐标 2422 B |
+| case1-555-breath | 12 | 20 | 7 | 4 段 / 1968×1968 mil | 7/7 | 未通过（Netlist Error ×1） | Gerber 14637 B、BOM 7324 B、坐标 5438 B |
+| case2-usb-led-strip | 7 | 11 | 4 | 4 段 / 2362×1181 mil | 4/4 | 未通过（Netlist Error ×1） | Gerber 10899 B、BOM 7031 B、坐标 3346 B |
+| case3-ldo-power | 5 | 4 | 2 | 4 段 / 1968×1968 mil | 2/2 | 未通过（Netlist Error ×1） | Gerber 9971 B、BOM 6969 B、坐标 2422 B |
+
+在 EDA 网表导入面板点一次「应用修改」后，`pcb_Drc.check()` 返回 true（Board19 实测通过），
+但 PCB 上会出现重复器件（12 → 24），自动去重还没做。
 
 说明：case2 的 BOM 从 6 件变成 7 件（补了第二路 LED `D2`，原 spec 里 LED_CH2 指向 D2.A
 但 BOM 里根本没有 D2）；case3 的 `GND_ALL` 改为指向板上真实存在的 `U3.GND`。
