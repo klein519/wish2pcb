@@ -113,7 +113,7 @@ flowchart TD
 | 案例 | 输入 | 预期结果 | 命令 |
 | --- | --- | --- | --- |
 | `case1-555-breath` | 锂电池供电的 555 呼吸灯板，Type-C 充电 | 单节锂电 3.7V；模块 timer/breath/led/charge/usb-c；TP4056；50×50mm；成本≤30 元；BOM 12 项 | `node src/cli.js spec --case case1-555-breath --pretty` |
-| `case2-usb-led-strip` | Type-C 供电 5V LED 灯带驱动板，双路高亮阵列，60×30mm，成本≤25 元 | USB 5V、无充电；模块 led/led-array/usb-c；板框锁定；BOM 6 项 | `node src/cli.js spec --case case2-usb-led-strip --summary` |
+| `case2-usb-led-strip` | Type-C 供电 5V LED 灯带驱动板，双路高亮阵列，60×30mm，成本≤25 元 | USB 5V、无充电；模块 led/led-array/usb-c；板框锁定；BOM 7 项（含第二路 LED D2） | `node src/cli.js spec --case case2-usb-led-strip --summary` |
 | `case3-ldo-power` | 5V 转 3.3V LDO 电源板，Type-C 输入，成本≤15 元 | 输入 5V / 输出 3.3V；模块 ldo/usb-c；AMS1117-3.3；网络含 VIN_5V/VOUT_3V3 | `node src/cli.js spec --case case3-ldo-power --pretty` |
 
 每个案例目录只有两个文件：

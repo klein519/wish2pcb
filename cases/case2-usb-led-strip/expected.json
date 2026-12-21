@@ -16,7 +16,7 @@
     "constraints.layers": 2,
     "moduleIds": ["led", "led-array", "usb-c"],
     "moduleChips": [],
-    "componentRefs": ["D1", "J1", "Q1", "R3", "R4", "R6"],
+    "componentRefs": ["D1", "D2", "J1", "Q1", "R3", "R4", "R6"],
     "netNames": ["VBUS", "GND", "LED_A", "LED_CH1", "LED_CH2", "BASE1"],
     "minAssumptions": 5
   },
