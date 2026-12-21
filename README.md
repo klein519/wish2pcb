@@ -38,7 +38,7 @@ WebSocket/HTTP 桥驱动 EDA 客户端，自动完成 **放置器件 → 连线 
 
 ```bash
 # 1. 拿到代码
-git clone https://github.com/jk-is-trigger/wish2pcb
+git clone https://github.com/klein519/wish2pcb
 cd wish2pcb
 
 # 2. 本工具零运行时依赖，无需 npm install 也能跑
