@@ -104,13 +104,23 @@ export async function createProjectLike(opts = {}) {
   );
 
   const code = `
-    const boardName = await eda.dmt_Board.createBoard(
+    const before = new Set(((await eda.dmt_Board.getAllBoardsInfo()) || []).map((b) => b.uuid));
+    const ret = await eda.dmt_Board.createBoard(
       ${schematicUuid ? JSON.stringify(schematicUuid) : 'undefined'},
       ${pcbUuid ? JSON.stringify(pcbUuid) : 'undefined'}
     );
-    if (!boardName) throw new Error('dmt_Board.createBoard 返回空，新建板失败');
-    const boards = await eda.dmt_Board.getAllBoardsInfo();
-    return { boardName, boards: boards || [] };
+    // 建板后原理图/PCB 文档要过一会儿才出现在列表里；立刻去开会拿到 undefined 报错
+    await new Promise((r) => setTimeout(r, 1800));
+    const boards = (await eda.dmt_Board.getAllBoardsInfo()) || [];
+    // v3.2.149 上 createBoard() 有时返回 undefined，但板子其实已经建出来了。
+    // 所以不能只看返回值：用建板前后的 uuid 差集反推新板。
+    const fresh = boards.filter((b) => !before.has(b.uuid));
+    const boardName =
+      (typeof ret === 'string' && ret) ||
+      (fresh[fresh.length - 1] && (fresh[fresh.length - 1].friendlyName || fresh[fresh.length - 1].name || fresh[fresh.length - 1].boardName)) ||
+      null;
+    if (!boardName) throw new Error('建板失败：createBoard 无返回且板卡数量没有增加');
+    return { boardName, boards, inferred: typeof ret === 'string' ? false : true };
   `;
   const result = await execute(code);
   return { ...result, project };
@@ -126,7 +136,7 @@ export async function createProjectLike(opts = {}) {
  * @returns {Promise<{ schematicUuid: string, pageUuid: string, tabId: any, pageCount: number }>}
  */
 export async function openSchematicPage(opts = {}) {
-  const { schematicUuid = null, pageUuid = null, index = 0 } = opts;
+  const { schematicUuid = null, pageUuid = null, index = 0, boardName = null } = opts;
   const code = `
     let schs = null;
     if (typeof eda.dmt_Schematic.getAllSchematicDocumentsInfo === 'function') {
@@ -135,7 +145,11 @@ export async function openSchematicPage(opts = {}) {
       schs = await eda.dmt_Schematic.getAllSchematicsInfo();
     }
     if (!Array.isArray(schs) || schs.length === 0) throw new Error('当前工程里没有原理图文档');
-    const targetSch = ${
+    // 关键是先按板卡名选：工程里会有很多张板子，默认取 schs[0] 会一直画在
+    // 第一块板上（2026-12-22 真机复跑发现：新建的 BoardN 原理图从来没被打开过，
+    // 器件全落在 Board1，于是 importChanges 到新板时 0 器件）。
+    const target = ${boardName ? `schs.find((s) => s.parentBoardName === ${JSON.stringify(boardName)}) || null` : 'null'};
+    const targetSch = target || ${
       schematicUuid
         ? `schs.find((s) => s.uuid === ${JSON.stringify(schematicUuid)}) || schs[0]`
         : 'schs[0]'
@@ -146,7 +160,13 @@ export async function openSchematicPage(opts = {}) {
     if (pageList.length === 0) throw new Error('原理图文档下没有可用页');
     const page = ${pageUuid ? `pageList.find((p) => p.uuid === ${JSON.stringify(pageUuid)}) || pageList[0]` : `pageList[${index}] || pageList[0]`};
     const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
-    return { schematicUuid: targetSch.uuid, pageUuid: page.uuid, tabId: tabId ?? null, pageCount: pageList.length };
+    return {
+      schematicUuid: targetSch.uuid,
+      pageUuid: page.uuid,
+      tabId: tabId ?? null,
+      pageCount: pageList.length,
+      boardName: targetSch.parentBoardName || null,
+    };
   `;
   return execute(code);
 }
@@ -441,6 +461,32 @@ export async function drcCheck(opts = {}) {
     return { passed: Boolean(passed), errors: [], warnings: [], detail: null };
   `;
   return execute(code, { timeoutMs: LONG_TASK_TIMEOUT_MS });
+}
+
+/**
+ * 当前 PCB 文档的图元计数。
+ *
+ * 为什么要单独有这个：v3.2.149 里 `pcb_Drc.check()` 在**空板**上也返回 true
+ * （没有图元就没有违规项）。所以 DRC 的 true 只有在板上确实有器件时才有意义，
+ * 调用方要自己加这一道判据，别让「空板通过 DRC」冒充「板子做对了」。
+ *
+ * @returns {Promise<{components:number, lines:number, pads:number, nets:string[]}>}
+ */
+export async function pcbSummary() {
+  const code = `
+    ${guardDocumentSnippet('pcb')}
+    const comps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+    const lines = (await eda.pcb_PrimitiveLine.getAll()) || [];
+    const pads = (await eda.pcb_PrimitivePad.getAll()) || [];
+    const nets = (await eda.pcb_Net.getAllNetName()) || [];
+    return {
+      components: comps.length,
+      lines: lines.length,
+      pads: pads.length,
+      nets: Array.isArray(nets) ? nets : [],
+    };
+  `;
+  return execute(code);
 }
 
 /* ========================================================================== *

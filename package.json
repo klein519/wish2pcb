@@ -11,7 +11,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node tests/smoke.mjs",
+    "test": "node --test tests/smoke.mjs tests/netlist.mjs",
     "start": "node src/cli.js --help",
     "spec": "node src/cli.js spec",
     "build": "node src/cli.js build",

@@ -223,6 +223,7 @@ const COMPONENT_CATALOG = {
   'led-array': [
     { ref: 'Q1', name: 'NPN 三极管', mpn: 'S8050', pkg: 'SOT-23', lcsc: 'C2146', purpose: '单路恒流/开关驱动' },
     { ref: 'R4', name: '基极限流电阻', mpn: '1kΩ 1%', pkg: '0805', lcsc: 'C17513', purpose: '三极管基极限流' },
+    { ref: 'D2', name: '第二路 LED', mpn: 'LED 暖白 20mA', pkg: '0805', lcsc: 'C2297', purpose: '双路阵列第二颗灯' },
   ],
   charge: [
     { ref: 'U2', name: '锂电池充电管理 IC', mpn: 'TP4056', pkg: 'SOP-8', lcsc: 'C16581', purpose: '恒流恒压充电，4.2V 截止' },
@@ -582,10 +583,10 @@ export function parseSpec(text) {
   }
 
   if (cleanModules.some((m) => m.id === 'timer')) {
-    pushNet('VCC', charging.present ? 'U2.OUT' : 'VBAT', 'U1.VCC', '定时器供电');
-    pushNet('TRIG', 'U1.TRIG', 'U1.THR', '555 无稳态接法：TRIG 与 THR 短接');
+    pushNet('VCC', charging.present ? 'U2.BAT' : 'VBAT', 'U1.VCC', '定时器供电');
+    pushNet('TRIG', 'U1.TRIG', 'U1.THRES', '555 无稳态接法：TRIG 与 THRES 短接');
     pushNet('DISCH', 'U1.DISCH', 'R2.1', '放电回路');
-    pushNet('TIMING', 'U1.THR', 'C1.1', '定时电容节点，决定呼吸周期');
+    pushNet('TIMING', 'U1.THRES', 'C1.1', '定时电容节点，决定呼吸周期');
     pushNet('OUT', 'U1.OUT', 'R3.1', '555 输出驱动 LED');
   }
   if (cleanModules.some((m) => m.id === 'led')) {
@@ -601,7 +602,14 @@ export function parseSpec(text) {
     pushNet('VIN_5V', 'J1.VBUS', 'U3.IN', 'LDO 输入 5V');
     pushNet('VOUT_3V3', 'U3.OUT', 'VCC_3V3', 'LDO 输出 3.3V');
   }
-  pushNet('GND_ALL', 'GND', 'U1.GND', '所有器件地回流，铺铜前先连成单网络');
+  // GND_ALL 的目标取板上实际存在的接地器件，别写死 U1（case2 没有 U1，case3 只有 U3）
+  const gndTarget = ['U1', 'U2', 'U3', 'J1']
+    .map((ref) => components.find((c) => c.ref === ref))
+    .find(Boolean);
+  if (gndTarget) {
+    const gndPin = gndTarget.ref === 'J1' ? 'J1.GND' : `${gndTarget.ref}.GND`;
+    pushNet('GND_ALL', 'GND', gndPin, '所有器件地回流，铺铜前先连成单网络');
+  }
 
   /* ---------- 8) 组装 ---------- */
   const { name, slug, boardName } = deriveProjectName(raw);

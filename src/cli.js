@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { parseSpec, summarize } from './spec.js';
 import { probe } from './bridge.js';
 import * as eda from './eda.js';
+import { resolveNetlist } from './netlist.js';
+import * as pcb from './pcb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -234,9 +236,13 @@ async function cmdBuild(args) {
   const board = await eda.createProjectLike({});
   record('createProjectLike', true, `新建板：${board.boardName}`);
 
-  // 2) 打开原理图页
-  const page = await eda.openSchematicPage({});
-  record('openSchematicPage', true, { pageUuid: page.pageUuid, pageCount: page.pageCount });
+  // 2) 打开原理图页 —— 必须指定板卡名，否则会一直画在工程里的第一块板上
+  const page = await eda.openSchematicPage({ boardName: board.boardName });
+  if (!page || page.boardName !== board.boardName) {
+    record('openSchematicPage', false, `打开的原理图属于 ${page?.boardName ?? '未知板卡'}，期望 ${board.boardName}`);
+  } else {
+    record('openSchematicPage', true, { pageUuid: page.pageUuid, pageCount: page.pageCount, boardName: page.boardName });
+  }
 
   // 3) 摆件 + 写位号
   /** @type {Map<string, { primitiveId: string, pins: Array<any> }>} */
@@ -263,40 +269,112 @@ async function cmdBuild(args) {
     }
   }
 
-  // 4) 按 spec.nets 连线：端点 → 引脚坐标 → 折线连接
-  let wiredCount = 0;
-  for (const net of spec.nets) {
-    const a = splitEndpoint(net.from);
-    const b = splitEndpoint(net.to);
-    if (!a || !b) continue;
-    const src = placed.get(a.ref);
-    const dst = placed.get(b.ref);
-    if (!src || !dst) continue;
+  // 4) 连线：先用 netlist 解析出「引脚 → 网络」的真实归属，再按归属画线。
+  //
+  // spec.nets 里有一半端点是网络名（VCC / GND / GND_ALL），直接按「位号.引脚」
+  // 匹配会静默丢掉这些网络（2026-12-21 真机上 11 条只连上 4 条就是这个原因）。
+  // 这里改成：解析归属 → 每个网络取第一个引脚作为锚点，其余引脚都连到锚点。
+  const pinTable = {};
+  for (const [ref, info] of placed.entries()) pinTable[ref] = info.pins;
+  const netlist = resolveNetlist(spec, pinTable);
 
-    const pinA = src.pins.find((p) => String(p.pinNumber) === a.pin || String(p.pinName) === a.pin);
-    const pinB = dst.pins.find((p) => String(p.pinNumber) === b.pin || String(p.pinName) === b.pin);
-    if (!pinA || !pinB) continue;
-
-    try {
-      // 走 Z 字形两段，避免长斜线在原理图上压到别的器件
-      const midX = pinB.x ?? pinA.x;
-      await eda.wire(
-        [
-          [pinA.x, pinA.y, midX, pinA.y],
-          [midX, pinA.y, pinB.x, pinB.y],
-        ],
-        net.name,
-      );
-      wiredCount += 1;
-    } catch (err) {
-      record(`wire:${net.name}`, false, err.message);
-    }
+  const pinsByNet = new Map();
+  for (const a of netlist.assignments) {
+    const info = placed.get(a.ref);
+    if (!info) continue;
+    const pin = info.pins.find((p) => String(p.pinNumber) === a.pin);
+    if (!pin || pin.x == null || pin.y == null) continue;
+    if (!pinsByNet.has(a.net)) pinsByNet.set(a.net, []);
+    pinsByNet.get(a.net).push({ ref: a.ref, pin: a.pin, x: pin.x, y: pin.y });
   }
-  record('wire', true, `${wiredCount}/${spec.nets.length} 条网络已连接`);
+
+  let wiredCount = 0;
+  const wireFailures = [];
+  for (const [netName, pins] of pinsByNet.entries()) {
+    if (pins.length < 2) {
+      // 只有一个引脚的网（例如 D2.A 没进 BOM 时的残端）：画一小段引出线，保证网络名存在
+      const p = pins[0];
+      if (!p) continue;
+      try {
+        await eda.wire([[p.x, p.y, p.x + 25, p.y]], netName);
+        wiredCount += 1;
+      } catch (err) {
+        wireFailures.push(`${netName}: ${err.message}`);
+      }
+      continue;
+    }
+    const anchor = pins[0];
+    for (let i = 1; i < pins.length; i += 1) {
+      const p = pins[i];
+      try {
+        const midX = p.x;
+        await eda.wire(
+          [
+            [anchor.x, anchor.y, midX, anchor.y],
+            [midX, anchor.y, p.x, p.y],
+          ],
+          netName,
+        );
+      } catch (err) {
+        wireFailures.push(`${netName}: ${err.message}`);
+      }
+    }
+    wiredCount += 1;
+  }
+  record('wire', wireFailures.length === 0, `${wiredCount}/${pinsByNet.size} 个网络已连接` +
+    (wireFailures.length ? `，失败 ${wireFailures.length} 条` : '') +
+    (netlist.merges.length ? `，合并 ${netlist.merges.length} 处` : ''));
+  if (netlist.unresolved.length) {
+    record('netUnresolved', false, netlist.unresolved.join('；'));
+  }
 
   // 5) 导入变更 → 转 PCB
   const imported = await eda.importChanges({ target: 'pcb' });
   record('importChanges', imported.ok, imported);
+
+  // 5b) 官方通道在本机离线工程里返回 true 但 0 件：探测一下，必要时走 PCB 直建
+  let pcbBuilt = null;
+  let pcbMode = 'importChanges';
+  try {
+    const counts = await pcb.pcbCounts();
+    if (counts.components === 0) {
+      pcbMode = 'direct';
+      record('importFallback', true, 'importChanges 返回 true 但 PCB 0 器件 → 走 PCB 直建');
+      await pcb.openBoardPcb(board.boardName);
+      const placedPcb = await pcb.placePcbComponents(spec.components.map((c) => ({ ref: c.ref, lcsc: c.lcsc })));
+      record(
+        'pcbPlaceDirect',
+        placedPcb.failed.length === 0,
+        `放置 ${placedPcb.placed.length}/${spec.components.length} 个封装` +
+          (placedPcb.failed.length ? `，失败：${placedPcb.failed.map((f) => f.ref).join(',')}` : ''),
+      );
+
+      // 用原理图阶段读回的引脚表解析网络：位号.引脚 → 真实引脚号，网络名端点做并查集合并
+      const pinTable = {};
+      for (const [ref, info] of placed.entries()) pinTable[ref] = info.pins;
+      const netlist = resolveNetlist(spec, pinTable);
+      const assigned = await pcb.assignPadNets(netlist.assignments);
+      record(
+        'pcbAssignNets',
+        assigned.unresolved.length === 0,
+        `焊盘赋网 ${assigned.assigned} 个，网络 ${assigned.nets.length} 个` +
+          (assigned.unresolved.length ? `，未命中：${assigned.unresolved.map((u) => `${u.ref}.${u.pin}`).join(',')}` : ''),
+      );
+      const outline = await pcb.drawBoardOutline(spec.constraints.boardSize_mm);
+      record('pcbOutline', outline.segments > 0, `板框 ${outline.segments} 段（${outline.widthMil}×${outline.heightMil} mil）`);
+      pcbBuilt = {
+        placed: placedPcb.placed.length,
+        padNets: assigned.assigned,
+        nets: assigned.nets,
+        outline: outline.segments,
+        netMerges: netlist.merges,
+        unresolved: [...netlist.unresolved, ...assigned.unresolved.map((u) => `${u.ref}.${u.pin}:${u.reason}`)],
+        conflicts: netlist.conflicts,
+      };
+    }
+  } catch (err) {
+    record('importFallback', false, err.message);
+  }
 
   // 6) 自动布局
   const layout = await eda.autoLayout({});
@@ -311,9 +389,23 @@ async function cmdBuild(args) {
     record('autoRouting', true, routing);
   }
 
-  // 8) DRC
-  const drc = await eda.drcCheck({ strict: true, userInterface: false });
-  record('drcCheck', drc.passed, { errors: drc.errors.length, warnings: drc.warnings.length });
+  // 8) DRC —— 空板上 pcb_Drc.check() 也返回 true，所以先确认板上真有器件再下结论
+  let drc = { passed: false, errors: [], warnings: [] };
+  try {
+    const finalCounts = await pcb.pcbCounts();
+    if (finalCounts.components === 0) {
+      record('drcCheck', false, 'PCB 上没有器件，跳过 DRC（空板 true 无意义）');
+    } else {
+      drc = await eda.drcCheck({ strict: true, userInterface: false });
+      record('drcCheck', drc.passed, {
+        errors: drc.errors.length,
+        warnings: drc.warnings.length,
+        components: finalCounts.components,
+      });
+    }
+  } catch (err) {
+    record('drcCheck', false, err.message);
+  }
 
   // 9) 导出三类制造文件
   await mkdir(outDir, { recursive: true });
@@ -341,6 +433,8 @@ async function cmdBuild(args) {
     spec: { project: spec.project, power: spec.power, constraints: spec.constraints },
     board,
     page,
+    pcbMode,
+    pcbBuilt,
     placedCount: placed.size,
     wiredCount,
     drc: { passed: drc.passed, errors: drc.errors.length, warnings: drc.warnings.length },
@@ -352,6 +446,7 @@ async function cmdBuild(args) {
 
   console.log(`\n产物目录：${outDir}`);
   console.log(`运行报告：${reportPath}`);
+  console.log(`PCB 通道：${pcbMode === 'direct' ? 'PCB 直建回落' : '官方 importChanges'}`);
   console.log(`DRC：${drc.passed ? '通过' : '未通过'}`);
 
   if (!drc.passed) process.exitCode = 1;
