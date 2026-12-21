@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-12-22 — build 全链路走通（带 PCB 直建回落），测试扩到 13 项
+
+**做了什么**
+- 新增 `src/netlist.js`：把 spec.nets 解析成「位号 + 引脚号 → 网络」。处理三类端点：
+  `位号.引脚`（引脚号 / 引脚名 / 别名三种命中）、纯网络名（并查集合并）、
+  同一引脚挂两个网络（按共享引脚合并）。输出 `assignments / netNames / merges / unresolved`。
+- 新增 `src/pcb.js`：PCB 直建回落（封装 + 位号 + 焊盘赋网 + 板框），在官方
+  `importChanges` 返回 true 但 0 件时自动启用。
+- `src/eda.js`：建板改为「前后 uuid 差集」反推板名并等 1.8s；`openSchematicPage`
+  支持按 `boardName` 精确选页并回传 boardName；`drcCheck` 增加 `pcbSummary` 辅助；
+  枚举缺失时用 `typeof` 探测回退（文档类型 1/3、单位 undefined）。
+- `src/cli.js`：连线改成先解析归属再按网络画；`importChanges` 后探测 PCB 器件数，
+  为 0 自动走直建；DRC 前确认板上有器件（空板的 true 不算数）；新增 `--no-route` 别名。
+- `src/spec.js`：`led-array` 补第二颗 LED `D2`（LED_CH2 原来指向不存在的 D2）；
+  `GND_ALL` 目标改取板上真实存在的接地器件；`U2.OUT` 改为 `U2.BAT`、`U1.THR` 改 `U1.THRES`。
+- 新增 `tests/netlist.mjs`（5 项）；`package.json` 的 test 改为跑 smoke + netlist 两个文件。
+
+**改了什么**
+以前 case1 只能连 4/11 条网络、case2 只能连 3/8 条；根因是网络名端点被
+`splitEndpoint()` 当作非法端点静默跳过。另外 `openSchematicPage()` 不带板名时
+永远取第一张原理图，器件都画在 Board1 上，新建的 BoardN 一直是空的——这是
+`importChanges` 到新板时「0 器件」的真正原因。
+
+**验证结论**
+- `npm test` → `# pass 13 / # fail 0`。
+- `node src/cli.js build --case case1-555-breath`：12 封装、20 焊盘赋网、7 网络、
+  板框 4 段、Gerber 14637 B、BOM 7324 B、坐标 5438 B；DRC 返回 false（1 项
+  `Netlist Error / Import Changes`，需在界面点一次「应用修改」登记）。
+- 三个案例都能跑到导出；`report.json` 新增 `pcbMode=direct`、`pcbBuilt`（placed /
+  padNets / nets / outline / netMerges / unresolved）。
 ## 2026-12-13 — 文档收口与冒烟测试固化
 
 **做了什么**
