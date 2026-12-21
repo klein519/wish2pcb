@@ -25,7 +25,7 @@ https://github.com/klein519/wish2pcb/releases/tag/v0.1.0-demo
 | ![原理图](out/case1-555-breath-live/eda-sch.png) | ![PCB](out/case1-555-breath-live/eda-pcb-board.png) |
 
 > 截图来自 2026-12-21 的实际运行：12 个器件、38 个导线对象、12 个网络；
-> PCB 12 封装 / 59 焊盘 / 49 条线（含 4 段板框）；右侧 DRC 面板为「全部 (0)」。
+> PCB 12 封装 / 59 焊盘 / 49 条线（含 4 段板框）；左侧 DRC 面板为「全部 (0)」。
 
 ---
 
