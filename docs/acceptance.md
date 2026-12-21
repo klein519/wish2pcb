@@ -99,7 +99,7 @@
 | 立项目标 | 原理图变更导入 PCB，自动布局、自动布线跑完 |
 | 判据 | `importChanges` 返回 `{ok:true, target:'pcb'}`；`autoLayout()` / `autoRouting()` 返回非空结果对象（客户端缺失接口时可为 `{ok:true, fallback:true}`）；PCB 文档中器件数与原理图一致 |
 | 命令 | `node src/cli.js build --case case2-usb-led-strip`（加 `--no-route` 可跳过布线） |
-| 预期 | `steps[]` 中 `importChanges`/`autoLayout`/`autoRouting` 三条 `ok:true`；v3.2.149 上后两条 detail 会记录 `fallback`；跳线时该步 detail 为「已按 --no-route 跳过」 |
+| 预期 | `steps[]` 中 `importChanges`/`autoLayout`/`autoRouting` 三条 `ok:true`；v3.2.149 上后两条 detail 会记录 `fallback`；跳线时该步 detail 为「已按 --no-route 跳过」。2026-12-22 真机实测：离线工程里 `importChanges` 返回 true 但 0 件，`build` 自动转 PCB 直建（`report.json` 的 `pcbMode=direct`）：12/7/5 个封装、20/11/4 个焊盘赋网、板框 4 段；`autoLayout`/`autoRouting` 均 fallback，PCB 上没有布铜线；新板 DRC 返回 false（1 条 Netlist Error），详见 `docs/build-pipeline-notes.md` |
 | 层级 | L2 + L3 |
 
 ## A10 · DRC 可判定
