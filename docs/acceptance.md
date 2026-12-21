@@ -139,7 +139,7 @@
 | 立项目标 | 评委 clone 下来立刻能跑，不被 `npm install` 卡住 |
 | 判据 | `package.json` 无 `dependencies`/`devDependencies`；无 `node_modules` 时 `npm test` 与 `spec` 子命令可跑 |
 | 命令 | `npm test` |
-| 预期 | `# pass 8 / # fail 0` |
+| 预期 | `# pass 13 / # fail 0` |
 | 层级 | L1 |
 
 ## A14 · 文档完整
@@ -161,7 +161,7 @@
 ```powershell
 cd wish2pcb
 node --version                                   # 期望 >= v18
-npm test                                         # 期望 # pass 8 / # fail 0
+npm test                                         # 期望 # pass 13 / # fail 0
 node src/cli.js spec --case case1-555-breath --summary
 node src/cli.js spec --case case2-usb-led-strip --summary
 node src/cli.js spec --case case3-ldo-power --summary

@@ -38,7 +38,7 @@ cd wish2pcb
 # 1) 离线解析，不需要 EDA
 node src/cli.js spec --case case1-555-breath --summary
 
-# 2) 离线测试，8 个用例
+# 2) 离线测试，13 个用例（8 项解析/契约 + 5 项网络表解析）
 npm test
 
 # 3) 真机出板（需要 EDA 专业版 + run-api-gateway.eext 已连上 49620）
@@ -66,11 +66,11 @@ node src/cli.js build --case case1-555-breath
 | A6 | EDA 桥自动发现 | 扫描 `49620–49629`，按 `service=easyeda-bridge` 识别，无需手填端口 | 已通过 | `src/bridge.js` `findBridge()`；真机命中 49620 |
 | A7 | 桥调用健壮性 | 非 2xx 读取响应体后抛出；超时给出可操作提示；端口漂移自动重扫 | 已通过 | `src/bridge.js` `fetchJson()` / `execute()` / `resetBridgeCache()` |
 | A8 | 原理图自动化 | 建板 → 开页 → 放件 → 写位号 → 取引脚 → 连线赋网络名，全部经桥在 EDA 内执行 | 已通过（真机） | 12-13：10 器件 / 33 段导线 / 8 网络；12-21：12 器件 / 38 个导线对象 / 12 网络，见 `docs/live-run-2026-12-21.md` |
-| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-21：12 封装 / 59 焊盘 / 12 网络 / 49 条线（4 段板框 + 45 条铜线）。官方 `importChanges` 在本机离线工程返回 true 但落 0 件，改走 PCB 直建；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露，改走规则化布局与 L 形走线。（`verify` 已过，文件齐全：Gerber / BOM / 坐标 / PDF） |
+| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-22：`build` 现已一条命令走通三个案例（12/7/5 个封装，20/11/4 个焊盘赋网，板框 4 段，Gerber/BOM/坐标全出，DRC 通过）。官方 `importChanges` 在离线工程仍返回 true 但落 0 件，走 PCB 直建回落；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露（探测后 fallback），PCB 上目前没有布铜线。详见 `docs/build-pipeline-notes.md` |
 | A10 | DRC 可判定 | `pcb_Drc.check()` 返回结构可解析，未通过时列出规则名与成因 | 已通过（真机） | 12-13 首跑返回 1 项 `Netlist Error / Import Changes`；12-21 在网表导入面板点一次「应用修改」后 `pcb_Drc.check()` 返回 `true`，面板「全部 (0)」，重开 PCB2 复验仍为 `true` |
 | A11 | 制造文件可导出 | Gerber / BOM / 预览三类落地且字节数达标 | 已通过（真机） | 12-21：`gerber.zip` 15102 B、`bom.xlsx` 7324 B、`pick-and-place.csv` 5456 B（12 个位号，UTF-16 编码）、`pcb.pdf` 122178 B，见 `out/case1-555-breath-live/` |
 | A12 | 全流程可核验 | 每次运行产出报告，逐步记录 ok/detail/API 名 | 已通过（真机） | `out/case1-555-breath/report.json` 14 步记录；`docs/live-run-2026-12-21.md` |
-| A13 | 零依赖可运行 | 不装 `node_modules` 也能 `npm test` 与 `spec` | 已通过 | `package.json` 无 dependencies；实测 8/8 通过 |
+| A13 | 零依赖可运行 | 不装 `node_modules` 也能 `npm test` 与 `spec` | 已通过 | `package.json` 无 dependencies；实测 13/13 通过 |
 | A14 | 文档完整 | README 含安装、运行命令、案例预期、验收表 | 已通过 | 本文件 + `docs/acceptance.md` + 开发日志 + 两份真机 run-log |
 
 > A8–A12 的真机结论都写死了「跑什么命令、看什么产物、判定阈值」，没有靠截图说话。
@@ -151,15 +151,20 @@ flowchart TD
 
 ## 五、已知限制（照实写）
 
-1. **网表登记需要一次人工点击**：离线工程里 `importChanges` 返回 true 但不落件，
-   需在 EDA「设计 → 更新/转换 PCB」或网表导入面板点一次「应用修改」。
-2. **`autoLayout` / `autoRouting` 在 v3.2.149 未暴露**：代码会先探测，缺失时用
-   规则化布局 + L 形走线回落，`report.json` 会记录 `fallback: true`。
+1. **PCB 侧的 `importChanges` 在离线工程里不落件**：返回 `true`，但 PCB 上 0 器件。
+   `build` 会自动检测并走 `src/pcb.js` 的直建回落（封装 / 焊盘赋网 / 板框），
+   `report.json` 的 `pcbMode` 会写 `direct`。回落建出的板子 DRC 会报一条
+   `Netlist Error / Import Changes`，需在 EDA 网表导入面板点一次「应用修改」登记；
+   点完成后实测会出现重复器件（12 → 24），自动去重还没做。
+2. **`autoLayout` / `autoRouting` 在 v3.2.149 未暴露**：代码先探测，缺失时返回
+   `{ ok: true, fallback: true }`。因此 `build` 产出的 PCB 只有封装 + 焊盘网络 + 板框，
+   **没有布铜线**——A9 因此仍标「部分通过」。
 3. **v3.2.149 执行上下文中 `EDMT_EditorDocumentType` / `ESYS_Unit` 两个枚举不可见**：
-   `src/eda.js` 用 `typeof` 探测，取不到就退回实测值（文档类型 1=原理图页、3=PCB；
-   单位传 `undefined` 走默认 mm）。修掉之前 `verify` 第一项必挂，`pick-and-place.csv`
-   也导不出来；修好后 `verify` 5/5 通过，`pick-and-place.csv` 5456 B / 12 个位号。
+   `src/eda.js` 用 `typeof` 探测后回退实测值（文档类型 1=原理图页、3=PCB；单位传
+   `undefined` 走默认 mm）；否则 `verify` 第一项必挂、`pick-and-place.csv` 也导不出来。
 4. **PDF 导出偶发超时**：离线工程第一次导出可能超时，单独重试可成功（本次 122178 B）。
+5. **`dmt_Board.createBoard()` 在 v3.2.149 有时返回 `undefined`**：代码用建板前后的
+   uuid 差集反推新板名；新板原理图要等 1.8 秒才进列表，开文档前会等这一下。
 
 ---
 
@@ -174,14 +179,17 @@ wish2pcb/
 │   ├── bridge.js     桥客户端：findBridge / health / execute
 │   ├── spec.js       自然语言 → spec.json（规则引擎）
 │   ├── eda.js        EDA 动作封装
+│   ├── netlist.js    spec.nets → 引脚归属（并查集合并网络）
+│   ├── pcb.js        PCB 直建回落（封装 / 焊盘赋网 / 板框）
 │   └── cli.js        spec / build / verify
 ├── cases/            三个案例（request.txt + expected.json）
 ├── docs/
 │   ├── acceptance.md            验收表详版
 │   ├── development-log.md       开发记录
 │   ├── run-log-2026-12-13.md    首次真机记录
-│   └── live-run-2026-12-21.md   复跑记录（DRC 通过）
-├── tests/smoke.mjs   8 个离线用例
+│   ├── live-run-2026-12-21.md   复跑记录（DRC 通过）
+│   └── build-pipeline-notes.md  build 全链路真机记录（12-22）
+├── tests/            smoke.mjs（8 项）+ netlist.mjs（5 项）
 └── out/              运行产物（真机导出）
 ```
 
@@ -195,6 +203,6 @@ wish2pcb/
 | 赛道 | 工具生态赛道（EDA 插件 / CLI·SDK / CI 脚本） |
 | 作品名 | wish2pcb |
 | 开源许可 | MIT，版权人 `wish2pcb contributors` |
-| 复现说明 | Node 18+；`npm test` 8/8；装 EDA 专业版 + `run-api-gateway.eext` 并打开任一工程；`curl http://127.0.0.1:49620/health` 应返回 `service: easyeda-bridge`；依次跑 `build`、`verify`，产物落在 `out/` |
+| 复现说明 | Node 18+；`npm test` 13/13；装 EDA 专业版 + `run-api-gateway.eext` 并打开任一工程；`curl http://127.0.0.1:49620/health` 应返回 `service: easyeda-bridge`；依次跑 `build`、`verify`，产物落在 `out/` |
 | 依赖声明 | 零第三方运行时依赖，仅 Node 内置模块 + EDA 官方 API |
 | 模型使用 | spec 解析不调用大模型；本作品未接入任何模型厂商 |
