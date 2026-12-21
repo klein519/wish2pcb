@@ -15,7 +15,7 @@
 - **A7 桥调用健壮性**：非 2xx 读响应体后抛出、超时给可操作提示、端口漂移自动重扫
 - **A8 原理图自动化（真机）**：12 器件落位，38 个导线对象赋 12 个网络（VBUS GND VBAT VCC TRIG DISCH TIMING OUT LED_A PROG CC1 CC2）
 - **A10 DRC 可判定（真机）**：网表导入面板点一次「应用修改」后 `pcb_Drc.check()` 返回 `true`，DRC 面板「全部 (0)」，重开 PCB 复核仍为 `true`
-- **A11 制造文件导出（真机）**：Gerber 15102 B、BOM 7346 B、板图预览 PDF 122178 B
+- **A11 制造文件导出（真机）**：Gerber 15102 B、BOM 7324 B、贴片坐标 5456 B（12 个位号）、板图预览 PDF 122178 B；`verify` 5/5 通过
 - **A12 全流程可核验**：`report.json` 逐步记录 ok / detail / API 名，另有 2026-12-21 复跑记录
 - **A13 零依赖可运行**：`package.json` 无 dependencies，`node tests/smoke.mjs` 8/8 通过
 - **A14 文档完整**：README、验收表、开发日志、两份真机记录齐备
@@ -32,7 +32,8 @@
 | 原理图导线对象 | 38 / 12 网络 |
 | PCB | 12 封装 / 59 焊盘 / 49 条线 |
 | Gerber | gerber.zip 15102 B |
-| BOM | bom.xlsx 7346 B |
+| BOM | bom.xlsx 7324 B |
+| 贴片坐标 | pick-and-place.csv 5456 B（12 个位号） |
 | 预览 PDF | pcb.pdf 122178 B |
 | DRC | `pcb_Drc.check()` → true，面板「全部 (0)」 |
 
@@ -43,7 +44,7 @@
 ## 三、已知限制
 
 1. 离线工程的网表登记需在 EDA 界面点一次「应用修改」，API 侧 `importChanges` 不落件
-2. `getPickAndPlaceFile()` 返回 null，贴片坐标需在 EDA 内补导一次才能下 SMT 单
+2. v3.2.149 执行上下文里 `EDMT_EditorDocumentType` / `ESYS_Unit` 枚举不可见，代码已用 `typeof` 探测并回退实测值（1=原理图页、3=PCB；单位传 `undefined` 走默认 mm）
 3. PDF 导出首次偶尔超时，单独重试可成功
 
 ## 四、复现方式

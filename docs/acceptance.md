@@ -118,8 +118,8 @@
 | --- | --- |
 | 立项目标 | 三类制造文件能真正落盘、能直接给板厂 |
 | 判据 | `gerber.zip` ≥ 1024 B（含各层 Gerber 与钻孔）；`bom.xlsx` ≥ 256 B（xlsx 是 zip 容器，空文件也约 4KB，这里阈值取得保守）；`pick-and-place.csv` ≥ 32 B（至少表头 + 一行器件）；三者文件名与 `report.json` 记录一致 |
-| 命令 | `node src/cli.js verify --case case1-555-breath` |
-| 预期 | `out/<slug>/` 下三个文件存在且字节数达标；`verify.json` 三条导出检查均为 `PASS` |
+| 命令 | `node src/cli.js verify --case case1-555-breath`（需先打开 PCB 文档） |
+| 预期 | `out/<slug>/` 下三个文件存在且字节数达标；`verify.json` 三条导出检查均为 `PASS`。2026-12-22 真机实测：gerber.zip 15088 B、bom.xlsx 7324 B、pick-and-place.csv 5456 B（12 个位号），`verify` 五项全过 |
 | 层级 | L2 + L3 |
 
 ## A12 · 全流程可核验

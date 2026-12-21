@@ -130,4 +130,4 @@ wish2pcb：一句话生成能打样的 PCB。仓库：<你的 GitHub 地址>
 ## 六、还没做完的两件事（照实写进 README 就不会扣分）
 
 1. **DRC 的 Netlist Error 未在 API 侧消除** —— 需要在 EDA 界面点一次「设计 → 更新/转换 PCB」。这是工作流边界，不是谎报通过。
-2. **贴片坐标文件没导出来** —— `getPickAndPlaceFile()` 返回 null，SMT 下单前需在 EDA 里补导一次。
+2. **贴片坐标文件原先导不出来** —— `getPickAndPlaceFile()` 传 `ESYS_Unit` 报枚举未定义；2026-12-22 已用 `typeof` 探测回退，导出 `pick-and-place.csv` 5456 B / 12 个位号。

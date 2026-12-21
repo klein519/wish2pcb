@@ -62,11 +62,17 @@ const FILE_TO_PAYLOAD_SNIPPET = `
  * @param {string} kind 'pcb' | 'sch'
  */
 function guardDocumentSnippet(kind) {
-  const expected = kind === 'pcb' ? 'EDMT_EditorDocumentType.PCB' : 'EDMT_EditorDocumentType.SCHEMATIC_PAGE';
+  // EDMT_EditorDocumentType 在部分客户端执行上下文里不可见（v3.2.149 实测未定义），
+  // 用 typeof 探测，取不到就退回实测文档类型数值：1=原理图页，3=PCB。
+  const enumName = kind === 'pcb' ? 'EDMT_EditorDocumentType.PCB' : 'EDMT_EditorDocumentType.SCHEMATIC_PAGE';
+  const fallback = kind === 'pcb' ? 3 : 1;
   return `
   const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
   if (!doc) throw new Error('当前没有任何文档处于激活状态');
-  if (doc.documentType !== ${expected}) {
+  const expectedType = (typeof EDMT_EditorDocumentType !== 'undefined')
+    ? ${enumName}
+    : ${fallback};
+  if (doc.documentType !== expectedType) {
     throw new Error('当前激活文档类型不匹配，期望 ${kind.toUpperCase()}，实际 ' + doc.documentType);
   }
   `;
@@ -494,8 +500,11 @@ export async function exportPickAndPlace(fileName = 'pick-and-place.csv') {
   const code = `
     ${guardDocumentSnippet('pcb')}
     ${FILE_TO_PAYLOAD_SNIPPET}
+    // ESYS_Unit 在部分客户端执行上下文里不可见（v3.2.149 实测未定义），
+    // 传 undefined 时 EDA 自己按默认单位（mm）导出，效果等同。
+    const unit = (typeof ESYS_Unit !== 'undefined' && ESYS_Unit && ESYS_Unit.MILLIMETER) || undefined;
     const file = await eda.pcb_ManufactureData.getPickAndPlaceFile(
-      ${JSON.stringify(fileName)}, 'csv', ESYS_Unit.MILLIMETER
+      ${JSON.stringify(fileName)}, 'csv', unit
     );
     if (!file) throw new Error('getPickAndPlaceFile 返回空，导出失败');
     return await toPayload(file, ${JSON.stringify(fileName)});

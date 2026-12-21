@@ -304,7 +304,7 @@ async function cmdBuild(args) {
 
   // 7) 自动布线（可跳过）
   let routing = null;
-  if (args.route === false) {
+  if (args['no-route'] || args.route === false) {
     record('autoRouting', true, '已按 --no-route 跳过');
   } else {
     routing = await eda.autoRouting({});
@@ -384,9 +384,9 @@ async function cmdVerify(args) {
     console.log(`[${ok ? 'PASS' : 'FAIL'}] ${name} — ${typeof detail === 'string' ? detail : JSON.stringify(detail).slice(0, 200)}`);
   };
 
-  // 1) 文档类型对不对
+  // 1) 文档类型对不对（doc.documentType 是数值：1=原理图页，3=PCB）
   const doc = await eda.getDocumentInfo();
-  add('目标文档为 PCB', doc?.documentType === 'EDMT_EditorDocumentType.PCB', doc?.documentType ?? 'unknown');
+  add('目标文档为 PCB', doc?.documentType === 3, doc?.documentType ?? 'unknown');
 
   // 2) DRC
   const drc = await eda.drcCheck({ strict: true, userInterface: false });

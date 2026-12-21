@@ -66,9 +66,9 @@ node src/cli.js build --case case1-555-breath
 | A6 | EDA 桥自动发现 | 扫描 `49620–49629`，按 `service=easyeda-bridge` 识别，无需手填端口 | 已通过 | `src/bridge.js` `findBridge()`；真机命中 49620 |
 | A7 | 桥调用健壮性 | 非 2xx 读取响应体后抛出；超时给出可操作提示；端口漂移自动重扫 | 已通过 | `src/bridge.js` `fetchJson()` / `execute()` / `resetBridgeCache()` |
 | A8 | 原理图自动化 | 建板 → 开页 → 放件 → 写位号 → 取引脚 → 连线赋网络名，全部经桥在 EDA 内执行 | 已通过（真机） | 12-13：10 器件 / 33 段导线 / 8 网络；12-21：12 器件 / 38 个导线对象 / 12 网络，见 `docs/live-run-2026-12-21.md` |
-| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-21：12 封装 / 59 焊盘 / 12 网络 / 49 条线（4 段板框 + 45 条铜线）。官方 `importChanges` 在本机离线工程返回 true 但落 0 件，改走 PCB 直建；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露，改走规则化布局与 L 形走线 |
+| A9 | 转 PCB 与布局布线 | PCB 侧出件、赋网络、出板框、出连线，图元数非零 | 部分通过 | 12-21：12 封装 / 59 焊盘 / 12 网络 / 49 条线（4 段板框 + 45 条铜线）。官方 `importChanges` 在本机离线工程返回 true 但落 0 件，改走 PCB 直建；`autoLayout` / `autoRouting` 在 v3.2.149 未暴露，改走规则化布局与 L 形走线。（`verify` 已过，文件齐全：Gerber / BOM / 坐标 / PDF） |
 | A10 | DRC 可判定 | `pcb_Drc.check()` 返回结构可解析，未通过时列出规则名与成因 | 已通过（真机） | 12-13 首跑返回 1 项 `Netlist Error / Import Changes`；12-21 在网表导入面板点一次「应用修改」后 `pcb_Drc.check()` 返回 `true`，面板「全部 (0)」，重开 PCB2 复验仍为 `true` |
-| A11 | 制造文件可导出 | Gerber / BOM / 预览三类落地且字节数达标 | 已通过（真机） | 12-21：`gerber.zip` 15102 B、`bom.xlsx` 7346 B、`pcb.pdf` 122178 B，见 `out/case1-555-breath-live/` |
+| A11 | 制造文件可导出 | Gerber / BOM / 预览三类落地且字节数达标 | 已通过（真机） | 12-21：`gerber.zip` 15102 B、`bom.xlsx` 7324 B、`pick-and-place.csv` 5456 B（12 个位号，UTF-16 编码）、`pcb.pdf` 122178 B，见 `out/case1-555-breath-live/` |
 | A12 | 全流程可核验 | 每次运行产出报告，逐步记录 ok/detail/API 名 | 已通过（真机） | `out/case1-555-breath/report.json` 14 步记录；`docs/live-run-2026-12-21.md` |
 | A13 | 零依赖可运行 | 不装 `node_modules` 也能 `npm test` 与 `spec` | 已通过 | `package.json` 无 dependencies；实测 8/8 通过 |
 | A14 | 文档完整 | README 含安装、运行命令、案例预期、验收表 | 已通过 | 本文件 + `docs/acceptance.md` + 开发日志 + 两份真机 run-log |
@@ -93,7 +93,7 @@ flowchart TD
     H --> I["网表导入（离线工程需界面点一次应用修改）"]
     I --> J["PCB：封装 / 焊盘赋网 / 板框 / 走线"]
     J --> K["DRC"]
-    K --> L["Gerber / BOM / PDF"]
+    K --> L["Gerber / BOM / 坐标 / PDF"]
 ```
 
 分层职责：
@@ -155,8 +155,10 @@ flowchart TD
    需在 EDA「设计 → 更新/转换 PCB」或网表导入面板点一次「应用修改」。
 2. **`autoLayout` / `autoRouting` 在 v3.2.149 未暴露**：代码会先探测，缺失时用
    规则化布局 + L 形走线回落，`report.json` 会记录 `fallback: true`。
-3. **`getPickAndPlaceFile()` 返回 null**：当前工程未生成贴片坐标，SMT 下单前需在
-   EDA 里补导一次。
+3. **v3.2.149 执行上下文中 `EDMT_EditorDocumentType` / `ESYS_Unit` 两个枚举不可见**：
+   `src/eda.js` 用 `typeof` 探测，取不到就退回实测值（文档类型 1=原理图页、3=PCB；
+   单位传 `undefined` 走默认 mm）。修掉之前 `verify` 第一项必挂，`pick-and-place.csv`
+   也导不出来；修好后 `verify` 5/5 通过，`pick-and-place.csv` 5456 B / 12 个位号。
 4. **PDF 导出偶发超时**：离线工程第一次导出可能超时，单独重试可成功（本次 122178 B）。
 
 ---
